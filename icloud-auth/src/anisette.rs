@@ -54,15 +54,17 @@ impl AnisetteData {
             // Mac OS X;10.12.6)로 바꾸자 그 하드코딩이 ADI와 어긋나 로그인이 막혔다. 서버 값이 없으면 종전 기본으로.
             let client_info = match &old_client_info {
                 Some(server) => {
-                    // server 예: "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> <...앱...>" — 앞 두 <...>(기기·OS)만
-                    // 취하고 앱 구간을 akd로 교체.
-                    let mut segs = server.split('>');
-                    let model = segs.next().unwrap_or("<MacBookPro13,2").trim();
-                    let os = segs.next().unwrap_or("<macOS;13.1;22C65").trim();
-                    format!("{model}> {os}> <com.apple.AuthKit/1 (com.apple.akd/1.0)>")
+                    // [Shard 2026-12] Apple GSA edge now 503s a stale/`macOS;` OS token in
+                    // X-Mme-Client-Info and demands a RECENT `Mac OS X;` build (SideStore #1745,
+                    // 2026-11-20). The anisette server's ADI still reports an OLD OS (mac-ani:
+                    // `Mac OS X;10.12.6`), so keeping it got rejected. Keep only the server's MODEL
+                    // (first <...>, matches its ADI), FORCE a current OS, and keep the akd app —
+                    // the manual SideStore fix (`26.6;25F84` + akd) that users confirmed works.
+                    let model = server.split('>').next().unwrap_or("<MacBookPro13,3").trim();
+                    format!("{model}> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>")
                 }
                 None => {
-                    "<MacBookPro13,2> <macOS;13.1;22C65> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned()
+                    "<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned()
                 }
             };
             headers.insert("X-Mme-Client-Info".to_owned(), client_info);

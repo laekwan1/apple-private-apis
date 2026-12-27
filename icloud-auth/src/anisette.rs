@@ -53,18 +53,17 @@ impl AnisetteData {
             // 통째로 하드코딩(<MacBookPro13,2> macOS;13.1)했는데, 실제 Mac-ADI 서버(mac-ani: <MacBookPro13,3>
             // Mac OS X;10.12.6)로 바꾸자 그 하드코딩이 ADI와 어긋나 로그인이 막혔다. 서버 값이 없으면 종전 기본으로.
             let client_info = match &old_client_info {
-                Some(server) => {
-                    // [Shard 2026-12] Apple GSA edge now 503s a stale/`macOS;` OS token in
-                    // X-Mme-Client-Info and demands a RECENT `Mac OS X;` build (SideStore #1745,
-                    // 2026-11-20). The anisette server's ADI still reports an OLD OS (mac-ani:
-                    // `Mac OS X;10.12.6`), so keeping it got rejected. Keep only the server's MODEL
-                    // (first <...>, matches its ADI), FORCE a current OS, and keep the akd app —
-                    // the manual SideStore fix (`26.6;25F84` + akd) that users confirmed works.
-                    let model = server.split('>').next().unwrap_or("<MacBookPro13,3").trim();
-                    format!("{model}> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>")
+                Some(_server) => {
+                    // [Shard 2026-12] Apple GSA edge 503s a stale/`macOS;` OS token in
+                    // X-Mme-Client-Info (SideStore #1745, 2026-11-20). First we forced a current
+                    // `Mac OS X;26.6`, which cleared the 503 but landed on -20970; SideStore's own
+                    // code pinned `iPhone OS;18.5` because `Mac OS X;` kept erroring (-22410/-20970).
+                    // So use a FIXED current iPhone identity (ignore the server's model/OS entirely);
+                    // the mac-ani ADI machine need not match the client-info device for GSA to accept.
+                    "<iPhone14,5> <iPhone OS;18.5;22F76> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned()
                 }
                 None => {
-                    "<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned()
+                    "<iPhone14,5> <iPhone OS;18.5;22F76> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned()
                 }
             };
             headers.insert("X-Mme-Client-Info".to_owned(), client_info);

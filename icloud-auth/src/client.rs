@@ -269,7 +269,7 @@ impl AppleAccount {
         let shard_ci = valid_anisette
             .generate_headers(false, true, false)
             .remove("X-Mme-Client-Info")
-            .unwrap_or_else(|| "<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
+            .unwrap_or_else(|| "<iPhone14,5> <iPhone OS;18.5;22F76> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
         gsa_headers.insert(
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),
@@ -430,7 +430,7 @@ impl AppleAccount {
         let shard_ci = valid_anisette
             .generate_headers(false, true, false)
             .remove("X-Mme-Client-Info")
-            .unwrap_or_else(|| "<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
+            .unwrap_or_else(|| "<iPhone14,5> <iPhone OS;18.5;22F76> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
         gsa_headers.insert(
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),

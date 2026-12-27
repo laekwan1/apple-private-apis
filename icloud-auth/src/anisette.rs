@@ -44,29 +44,22 @@ impl AnisetteData {
         let mut headers = self.base_headers.clone();
         // [Shard] 서버 UA는 client.rs가 GSA 헤더에만 쓰는 비표준 키 — cpd/다른 어디에도 안 새게 벗긴다.
         headers.remove("X-Shard-User-Agent");
-        let old_client_info = headers.remove("X-Mme-Client-Info");
+        // [Shard 2026-12-27] iPASide 1.2.21 recipe for GSA -29004/-20970 on valid accounts (CHANGELOG
+        // 2026-12-26, identical errors #28/#29): Apple now rejects the anisette's X-Apple-I-MD-RINFO
+        // and a serial of "0", and demands a COHERENT modern Mac identity. Drop RINFO, pin a real
+        // Mac serial, and set a modern Mac client-info below. (Earlier `Mac OS X;26.6` hit -20970 and
+        // `iPhone OS;18.5` hit -29004 precisely because RINFO/serial/identity were not aligned.)
+        headers.remove("X-Apple-I-MD-RINFO");
+        headers.insert("X-Apple-I-SRL-NO".to_owned(), "C02000000000".to_owned());
+        headers.remove("X-Mme-Client-Info");
         if client_info {
-            // [Shard 2026-10] client-info의 **기기·OS는 anisette 서버가 준 값을 그대로 쓴다** — 그것이
-            // 서버가 프로비저닝한 ADI 머신과 일치해야 애플이 받아준다(불일치면 429/-80045; isideload PR #26
-            // "use client info from anisette server"와 동일). 단 **앱 구간만 akd로** 강제한다: 애플 엣지가
-            // Xcode 클라이언트 신원(com.apple.dt.Xcode)을 503으로 막기 때문(AltStore PR #1796). 예전엔 기기·OS까지
-            // 통째로 하드코딩(<MacBookPro13,2> macOS;13.1)했는데, 실제 Mac-ADI 서버(mac-ani: <MacBookPro13,3>
-            // Mac OS X;10.12.6)로 바꾸자 그 하드코딩이 ADI와 어긋나 로그인이 막혔다. 서버 값이 없으면 종전 기본으로.
-            let client_info = match &old_client_info {
-                Some(_server) => {
-                    // [Shard 2026-12] Apple GSA edge 503s a stale/`macOS;` OS token in
-                    // X-Mme-Client-Info (SideStore #1745, 2026-11-20). First we forced a current
-                    // `Mac OS X;26.6`, which cleared the 503 but landed on -20970; SideStore's own
-                    // code pinned `iPhone OS;18.5` because `Mac OS X;` kept erroring (-22410/-20970).
-                    // So use a FIXED current iPhone identity (ignore the server's model/OS entirely);
-                    // the mac-ani ADI machine need not match the client-info device for GSA to accept.
-                    "<iPhone14,5> <iPhone OS;18.5;22F76> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned()
-                }
-                None => {
-                    "<iPhone14,5> <iPhone OS;18.5;22F76> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned()
-                }
-            };
-            headers.insert("X-Mme-Client-Info".to_owned(), client_info);
+            // Coherent modern Mac identity (iPASide): model + Mac OS X 27.2.1 + akd app. The server's
+            // (mac-ani) old OS is ignored — the ADI machine need not match the client-info device for
+            // GSA to accept, once RINFO is dropped and the serial is a valid Mac serial.
+            headers.insert(
+                "X-Mme-Client-Info".to_owned(),
+                "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned(),
+            );
         }
 
         if app_info {

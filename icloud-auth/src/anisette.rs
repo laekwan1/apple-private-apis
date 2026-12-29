@@ -44,21 +44,16 @@ impl AnisetteData {
         let mut headers = self.base_headers.clone();
         // [Shard] 서버 UA는 client.rs가 GSA 헤더에만 쓰는 비표준 키 — cpd/다른 어디에도 안 새게 벗긴다.
         headers.remove("X-Shard-User-Agent");
-        // [Shard 2026-12-27] iPASide 1.2.21 recipe for GSA -29004/-20970 on valid accounts (CHANGELOG
-        // 2026-12-26, identical errors #28/#29): Apple now rejects the anisette's X-Apple-I-MD-RINFO
-        // and a serial of "0", and demands a COHERENT modern Mac identity. Drop RINFO, pin a real
-        // Mac serial, and set a modern Mac client-info below. (Earlier `Mac OS X;26.6` hit -20970 and
-        // `iPhone OS;18.5` hit -29004 precisely because RINFO/serial/identity were not aligned.)
-        headers.remove("X-Apple-I-MD-RINFO");
-        headers.insert("X-Apple-I-SRL-NO".to_owned(), "C02000000000".to_owned());
+        // [Shard 2026-12-30] 원격 mac-ani 흐름(= SideStore iOS와 동일)에서 검증된 레시피: anisette 서버가 준
+        // **실제 헤더(X-Apple-I-MD/MD-M/MD-RINFO/SRL-NO/Device-Id …)는 그대로 보내고**, client-info만
+        // 최신 Mac 문자열로 override 한다(앱은 akd). 이전에 iPASide(= PC 로컬 AOSKit 흐름)의 "RINFO 제거 +
+        // 가짜 시리얼"을 섞었다가 mac-ani의 실제 ADI와 어긋나 -20970이 났다 → 그 둘은 되돌리고 override만 남김.
+        // client-info 값은 SideStore #1771(iOS 27.2.1·Sideloadly 설치, 동일 환경)이 실제 로그인에 성공한 값.
         headers.remove("X-Mme-Client-Info");
         if client_info {
-            // Coherent modern Mac identity (iPASide): model + Mac OS X 27.2.1 + akd app. The server's
-            // (mac-ani) old OS is ignored — the ADI machine need not match the client-info device for
-            // GSA to accept, once RINFO is dropped and the serial is a valid Mac serial.
             headers.insert(
                 "X-Mme-Client-Info".to_owned(),
-                "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned(),
+                "<MacBookPro13,3> <Mac OS X;27.2;26B118> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned(),
             );
         }
 

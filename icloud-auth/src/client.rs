@@ -260,7 +260,7 @@ impl AppleAccount {
                 valid_anisette.base_headers.get("X-Shard-User-Agent")
                     .map(|s| s.as_str())
                     .filter(|s| !s.is_empty())
-                    .unwrap_or("akd/1.0 CFNetwork/1404.0.5 Darwin/22.2.0"),
+                    .unwrap_or("akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"),
             ).unwrap(),
         );
         // [Shard] GSA 요청의 client-info를 anisette 서버가 준 실제 기기·OS로 맞춘다(앱 구간만 akd).
@@ -269,7 +269,7 @@ impl AppleAccount {
         let shard_ci = valid_anisette
             .generate_headers(false, true, false)
             .remove("X-Mme-Client-Info")
-            .unwrap_or_else(|| "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
+            .unwrap_or_else(|| "<MacBookPro13,3> <Mac OS X;27.2;26B118> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
         gsa_headers.insert(
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),
@@ -421,7 +421,7 @@ impl AppleAccount {
                 valid_anisette.base_headers.get("X-Shard-User-Agent")
                     .map(|s| s.as_str())
                     .filter(|s| !s.is_empty())
-                    .unwrap_or("akd/1.0 CFNetwork/1404.0.5 Darwin/22.2.0"),
+                    .unwrap_or("akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"),
             ).unwrap(),
         );
         // [Shard] GSA 요청의 client-info를 anisette 서버가 준 실제 기기·OS로 맞춘다(앱 구간만 akd).
@@ -430,7 +430,7 @@ impl AppleAccount {
         let shard_ci = valid_anisette
             .generate_headers(false, true, false)
             .remove("X-Mme-Client-Info")
-            .unwrap_or_else(|| "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
+            .unwrap_or_else(|| "<MacBookPro13,3> <Mac OS X;27.2;26B118> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
         gsa_headers.insert(
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),

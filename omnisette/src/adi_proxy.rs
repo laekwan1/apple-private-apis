@@ -121,11 +121,11 @@ pub trait ConfigurableADIProxy: ADIProxy {
     fn set_provisioning_path(&mut self, path: &str) -> Result<(), ADIError>;
 }
 
-pub const AKD_USER_AGENT: &str = "akd/1.0 CFNetwork/1404.0.5 Darwin/22.2.0";
+pub const AKD_USER_AGENT: &str = "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0";
 // [Shard 2026-12] Apple GSA edge rejects `macOS;` (and stale OS builds) in X-Mme-Client-Info with
 // HTTP 503 since 2026-11-20 (SideStore #1745). Use a CURRENT `Mac OS X;` build + akd, never `macOS;`.
 pub const CLIENT_INFO_HEADER: &str =
-    "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
+    "<MacBookPro13,3> <Mac OS X;27.2;26B118> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
 pub const DS_ID: i64 = -2;
 pub const IDENTIFIER_LENGTH: usize = 16;
 pub type Identifier = [u8; IDENTIFIER_LENGTH];

@@ -51,9 +51,12 @@ impl AnisetteData {
         // client-info 값은 SideStore #1771(iOS 27.2.1·Sideloadly 설치, 동일 환경)이 실제 로그인에 성공한 값.
         headers.remove("X-Mme-Client-Info");
         if client_info {
+            // [Shard 2027-01-01 M1] anisette 출처를 genuine **Windows ADI** 서버(anisette-server-rs --backend
+            // windows)로 바꾼다 → client-info도 Windows로 일치시켜야 한다(provenance: Windows-ADI machine-id를
+            // Mac이라 주장하면 -20970/-80045). 값은 서버의 /v3/client_info 기본값과 동일.
             headers.insert(
                 "X-Mme-Client-Info".to_owned(),
-                "<MacBookPro13,3> <Mac OS X;27.2;26B118> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_owned(),
+                "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>".to_owned(),
             );
         }
 

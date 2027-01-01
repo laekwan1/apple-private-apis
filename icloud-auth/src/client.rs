@@ -260,7 +260,7 @@ impl AppleAccount {
                 valid_anisette.base_headers.get("X-Shard-User-Agent")
                     .map(|s| s.as_str())
                     .filter(|s| !s.is_empty())
-                    .unwrap_or("akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"),
+                    .unwrap_or("akd/1.0 CFNetwork/808.1.4"),
             ).unwrap(),
         );
         // [Shard] GSA 요청의 client-info를 anisette 서버가 준 실제 기기·OS로 맞춘다(앱 구간만 akd).
@@ -269,7 +269,7 @@ impl AppleAccount {
         let shard_ci = valid_anisette
             .generate_headers(false, true, false)
             .remove("X-Mme-Client-Info")
-            .unwrap_or_else(|| "<MacBookPro13,3> <Mac OS X;27.2;26B118> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
+            .unwrap_or_else(|| "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>".to_string());
         gsa_headers.insert(
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),
@@ -437,7 +437,7 @@ impl AppleAccount {
                 valid_anisette.base_headers.get("X-Shard-User-Agent")
                     .map(|s| s.as_str())
                     .filter(|s| !s.is_empty())
-                    .unwrap_or("akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"),
+                    .unwrap_or("akd/1.0 CFNetwork/808.1.4"),
             ).unwrap(),
         );
         // [Shard] GSA 요청의 client-info를 anisette 서버가 준 실제 기기·OS로 맞춘다(앱 구간만 akd).
@@ -446,7 +446,7 @@ impl AppleAccount {
         let shard_ci = valid_anisette
             .generate_headers(false, true, false)
             .remove("X-Mme-Client-Info")
-            .unwrap_or_else(|| "<MacBookPro13,3> <Mac OS X;27.2;26B118> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".to_string());
+            .unwrap_or_else(|| "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>".to_string());
         gsa_headers.insert(
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),
@@ -764,7 +764,7 @@ impl AppleAccount {
         // 2FA 요청에도 로그인과 같은 Xcode 앱 신원 헤더를 붙인다(isideload build_2fa_headers와 정합).
         headers.insert(
             "User-Agent",
-            HeaderValue::from_str("akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0").unwrap(),
+            HeaderValue::from_str("akd/1.0 CFNetwork/808.1.4").unwrap(),
         );
         headers.insert("Accept-Language", HeaderValue::from_str("en-us").unwrap());
         for (k, v) in [

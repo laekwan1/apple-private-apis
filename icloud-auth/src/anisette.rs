@@ -62,16 +62,19 @@ impl AnisetteData {
                 "X-Apple-App-Info".to_owned(),
                 "com.apple.gs.xcode.auth".to_owned(),
             );
-            headers.insert("X-Xcode-Version".to_owned(), "11.2 (11B41)".to_owned());
+            headers.insert("X-Xcode-Version".to_owned(), "27.0 (27A5218g)".to_owned());
         }
 
         if cpd {
             headers.insert("bootstrap".to_owned(), "true".to_owned());
             headers.insert("icscrec".to_owned(), "true".to_owned());
-            headers.insert("loc".to_owned(), "en_GB".to_owned());
+            headers.insert("loc".to_owned(), "en_US".to_owned());
             headers.insert("pbe".to_owned(), "false".to_owned());
             headers.insert("prkgen".to_owned(), "true".to_owned());
             headers.insert("svct".to_owned(), "iCloud".to_owned());
+            // [Shard 2027-01-01 M2] Apple이 2026-12말부터 cpd에 Xcode 앱 식별(capp)이 없으면 -20970로
+            // 거부(isideload cpd: capp="Xcode"). 로그인 요청이 "자기 앱이 Xcode"임을 선언해야 게이트 통과.
+            headers.insert("capp".to_owned(), "Xcode".to_owned());
         }
 
         headers

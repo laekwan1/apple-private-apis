@@ -274,6 +274,22 @@ impl AppleAccount {
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),
         );
+        // [Shard 2027-01-01 M2] 모든 GsService2 요청에 **Xcode 앱 신원 헤더**. 2026-12말부터 이게 없으면
+        // 게이트(-29004 client-info)는 통과해도 다음 단계가 -20970("자기 앱을 대라")로 거부된다
+        // (isideload grandslam.rs base_headers·iauth PR#1). X-MMe-Client-Info에 Xcode 토큰을 넣는 건 503
+        // 함정이라 금지지만, 아래 별도 헤더들은 반드시 보내야 한다.
+        for (k, v) in [
+            ("X-Apple-Client-App-Name", "Xcode"),
+            ("X-Apple-I-Client-Bundle-Id", "com.apple.dt.Xcode"),
+            ("X-Apple-App-Info", "com.apple.gs.xcode.auth"),
+            ("X-Xcode-Version", "27.0 (27A5218g)"),
+            ("X-Apple-I-SRL-NO", "C02000000000"),
+        ] {
+            gsa_headers.insert(
+                HeaderName::from_str(k).unwrap(),
+                HeaderValue::from_str(v).unwrap(),
+            );
+        }
 
         let header = RequestHeader {
             version: "1.0.1".to_string(),
@@ -435,6 +451,22 @@ impl AppleAccount {
             "X-MMe-Client-Info",
             HeaderValue::from_str(&shard_ci).unwrap(),
         );
+        // [Shard 2027-01-01 M2] 모든 GsService2 요청에 **Xcode 앱 신원 헤더**. 2026-12말부터 이게 없으면
+        // 게이트(-29004 client-info)는 통과해도 다음 단계가 -20970("자기 앱을 대라")로 거부된다
+        // (isideload grandslam.rs base_headers·iauth PR#1). X-MMe-Client-Info에 Xcode 토큰을 넣는 건 503
+        // 함정이라 금지지만, 아래 별도 헤더들은 반드시 보내야 한다.
+        for (k, v) in [
+            ("X-Apple-Client-App-Name", "Xcode"),
+            ("X-Apple-I-Client-Bundle-Id", "com.apple.dt.Xcode"),
+            ("X-Apple-App-Info", "com.apple.gs.xcode.auth"),
+            ("X-Xcode-Version", "27.0 (27A5218g)"),
+            ("X-Apple-I-SRL-NO", "C02000000000"),
+        ] {
+            gsa_headers.insert(
+                HeaderName::from_str(k).unwrap(),
+                HeaderValue::from_str(v).unwrap(),
+            );
+        }
 
         let header = RequestHeader {
             version: "1.0.1".to_string(),
@@ -541,6 +573,15 @@ impl AppleAccount {
                 "trustedDeviceSecondaryAuth" => Ok(LoginState::NeedsDevice2FA),
                 "secondaryAuth" => Ok(LoginState::NeedsSMS2FA),
                 _unk => Ok(LoginState::NeedsExtraStep(_unk.to_string()))
+            }
+        }
+
+        // [Shard 2027-01-01 M2] au가 없으면 hsc로 2FA를 판정한다. 409 = 코드가 이미 기기로 발송됨
+        // (요청 단계를 건너뛰고 곧바로 검증으로) — isideload의 "validateCode without au" 경로. 이게 없으면
+        // 애플이 코드를 보냈는데도 LoggedIn으로 오판해 검증창이 안 뜨고 로그인이 미완으로 끝난다.
+        if let Some(hsc) = status.get("hsc").and_then(|v| v.as_signed_integer()) {
+            if hsc == 409 {
+                return Ok(LoginState::Needs2FAVerification);
             }
         }
 
@@ -719,8 +760,25 @@ impl AppleAccount {
             );
             headers.insert("Accept", HeaderValue::from_str("text/x-xml-plist").unwrap());
         }
-        headers.insert("User-Agent", HeaderValue::from_str("Xcode").unwrap());
+        // [Shard 2027-01-01 M2] UA를 "Xcode"로 두면 2FA 엔드포인트에서도 503 함정(Dadoum #59) — akd UA로.
+        // 2FA 요청에도 로그인과 같은 Xcode 앱 신원 헤더를 붙인다(isideload build_2fa_headers와 정합).
+        headers.insert(
+            "User-Agent",
+            HeaderValue::from_str("akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0").unwrap(),
+        );
         headers.insert("Accept-Language", HeaderValue::from_str("en-us").unwrap());
+        for (k, v) in [
+            ("X-Apple-Client-App-Name", "Xcode"),
+            ("X-Apple-I-Client-Bundle-Id", "com.apple.dt.Xcode"),
+            ("X-Apple-App-Info", "com.apple.gs.xcode.auth"),
+            ("X-Xcode-Version", "27.0 (27A5218g)"),
+            ("X-Apple-I-SRL-NO", "C02000000000"),
+        ] {
+            headers.insert(
+                HeaderName::from_bytes(k.as_bytes()).unwrap(),
+                HeaderValue::from_str(v).unwrap(),
+            );
+        }
         headers.append(
             "X-Apple-Identity-Token",
             HeaderValue::from_str(&identity_token).unwrap(),

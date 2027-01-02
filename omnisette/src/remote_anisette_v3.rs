@@ -236,11 +236,12 @@ impl AnisetteClient {
             .json::<AnisetteHeaders>().await?;
         match headers {
             AnisetteHeaders::GetHeadersError { message } => {
-                if message.contains("-45061") {
-                    Err(AnisetteError::AnisetteNotProvisioned)
-                } else {
-                    panic!("Unknown error {}", message)
-                }
+                // [Shard 2027-01-02] 예전엔 -45061(미프로비전)만 재프로비전하고 그 외엔 panic!이었다.
+                // anisette 서버를 mac-ani(Mac-ADI)→genuine Windows-ADI로 바꾸면 폰의 옛 adi_pb가 새 서버와
+                // 안 맞아 다른 코드의 에러가 오고 그게 패닉이 됐다(빌드447). **어떤 get_headers 에러든 재프로비전**
+                // 으로 돌린다(패닉 금지) — 호출부가 1회 provision 후 재시도하므로 새 서버에 맞는 adi_pb를 새로 받는다.
+                let _ = message;
+                Err(AnisetteError::AnisetteNotProvisioned)
             },
             AnisetteHeaders::Headers { machine_id, one_time_password, routing_info } => {
                 Ok(AnisetteData {
@@ -264,10 +265,15 @@ impl AnisetteClient {
         let text = resp.text().await?;
 
         let protocol_val = plist::Value::from_reader(Cursor::new(text.as_str()))?;
-        let urls = protocol_val.as_dictionary().unwrap().get("urls").unwrap().as_dictionary().unwrap();
+        // [Shard 2027-01-02] 애플 lookup이 예상 plist가 아니면(에러/HTML) 예전엔 unwrap 연쇄가 패닉났다 →
+        // 응답을 담은 에러로 노출.
+        let urls = protocol_val.as_dictionary().and_then(|d| d.get("urls")).and_then(|v| v.as_dictionary())
+            .ok_or_else(|| AnisetteError::ProvisioningServerError(format!("lookup urls 없음: {}", text.chars().take(300).collect::<String>())))?;
 
-        let start_provisioning_url = urls.get("midStartProvisioning").unwrap().as_string().unwrap();
-        let end_provisioning_url = urls.get("midFinishProvisioning").unwrap().as_string().unwrap();
+        let start_provisioning_url = urls.get("midStartProvisioning").and_then(|v| v.as_string())
+            .ok_or_else(|| AnisetteError::ProvisioningServerError("lookup: midStartProvisioning 없음".into()))?;
+        let end_provisioning_url = urls.get("midFinishProvisioning").and_then(|v| v.as_string())
+            .ok_or_else(|| AnisetteError::ProvisioningServerError("lookup: midFinishProvisioning 없음".into()))?;
         debug!("Got provisioning urls: {} and {}", start_provisioning_url, end_provisioning_url);
 
         // [Shard patch] http→ws 매핑도 한다 — 자체 호스팅 anisette-v3-server를 평문 http(예: :6969)로
@@ -326,9 +332,13 @@ impl AnisetteClient {
                         let text = resp.text().await?;
 
                         let protocol_val = plist::Value::from_reader(Cursor::new(text.as_str()))?;
-                        let spim = protocol_val.as_dictionary().unwrap().get("Response").unwrap().as_dictionary().unwrap()
-                            .get("spim").unwrap().as_string().unwrap();
-                        
+                        // [Shard 2027-01-02] spim 대신 에러 봉투(Status.ec/em)/HTML이면 패닉 대신 응답을 에러로.
+                        let spim = protocol_val.as_dictionary()
+                            .and_then(|d| d.get("Response")).and_then(|v| v.as_dictionary())
+                            .and_then(|r| r.get("spim")).and_then(|v| v.as_string())
+                            .ok_or_else(|| AnisetteError::ProvisioningServerError(
+                                format!("startProvisioning: spim 없음 — {}", text.chars().take(400).collect::<String>())))?;
+
                         debug!("GiveStartProvisioningData");
                         #[derive(Serialize)]
                         struct Spim {
@@ -346,19 +356,27 @@ impl AnisetteClient {
                         let text = resp.text().await?;
 
                         let protocol_val = plist::Value::from_reader(Cursor::new(text.as_str()))?;
-                        let response = protocol_val.as_dictionary().unwrap().get("Response").unwrap().as_dictionary().unwrap();
+                        // [Shard 2027-01-02] finish 응답이 에러 봉투(-29003 등)면 예전엔 unwrap이 패닉났다 →
+                        // Response·ptm·tk가 없으면 응답을 담은 에러로 노출해 진짜 거부 코드가 보이게 한다.
+                        let response = protocol_val.as_dictionary()
+                            .and_then(|d| d.get("Response")).and_then(|v| v.as_dictionary())
+                            .ok_or_else(|| AnisetteError::ProvisioningServerError(
+                                format!("finishProvisioning: Response 파싱 실패 — {}", text.chars().take(400).collect::<String>())))?;
 
                         debug!("GiveEndProvisioningData");
-                        
+
                         #[derive(Serialize)]
                         struct EndProvisioning<'t> {
                             ptm: &'t str,
                             tk: &'t str,
                         }
-                        let end_provisioning = EndProvisioning {
-                            ptm: response.get("ptm").unwrap().as_string().unwrap(),
-                            tk: response.get("tk").unwrap().as_string().unwrap(),
-                        };
+                        let ptm = response.get("ptm").and_then(|v| v.as_string())
+                            .ok_or_else(|| AnisetteError::ProvisioningServerError(
+                                format!("finishProvisioning: ptm 없음 — {}", text.chars().take(400).collect::<String>())))?;
+                        let tk = response.get("tk").and_then(|v| v.as_string())
+                            .ok_or_else(|| AnisetteError::ProvisioningServerError(
+                                format!("finishProvisioning: tk 없음 — {}", text.chars().take(400).collect::<String>())))?;
+                        let end_provisioning = EndProvisioning { ptm, tk };
                         connection.send(Message::Text(serde_json::to_string(&end_provisioning)?)).await?;
                     },
                     ProvisionInput::ProvisioningSuccess { adi_pb } => {

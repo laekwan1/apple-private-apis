@@ -723,11 +723,17 @@ impl AppleAccount {
             _ => &res,
         };
 
-        if res.get("ec").unwrap().as_signed_integer().unwrap() != 0 {
-            return Err(Error::AuthSrpWithMessage(
-                res.get("ec").unwrap().as_signed_integer().unwrap(),
-                res.get("em").unwrap().as_string().unwrap().to_owned(),
-            ));
+        let ec = res.get("ec").and_then(|v| v.as_signed_integer()).unwrap_or(0);
+        if ec != 0 {
+            let em = res.get("em").and_then(|v| v.as_string()).unwrap_or("").to_owned();
+            // [Shard 2027-01-02] -20970의 em은 너무 일반적이라 원인이 안 보였다. Status의 진단 필드를
+            // 에러에 실어 resign-log로 노출한다 — 특히 au(2FA 종류: trustedDeviceSecondaryAuth/secondaryAuth가
+            // 딸려오면 에러가 아니라 2FA 신호인데 오판 중일 수 있다)·hsc·나머지 키 목록.
+            let au = res.get("au").and_then(|v| v.as_string()).unwrap_or("-");
+            let hsc = res.get("hsc").and_then(|v| v.as_signed_integer());
+            let keys: Vec<&str> = res.keys().map(|k| k.as_str()).collect();
+            let msg = format!("{em} [au={au} hsc={hsc:?} keys={}]", keys.join(","));
+            return Err(Error::AuthSrpWithMessage(ec, msg));
         }
 
         Ok(())

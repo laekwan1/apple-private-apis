@@ -412,6 +412,104 @@ impl AppleAccount {
         )
     }
 
+    // [Shard 2027-01-02] 진단 전용: o=init 만 보내고 애플 응답을 요약해 돌려준다(비밀번호·complete 없음).
+    // 폰/재빌드 없이 PC에서 실계정의 'sp'(s2k/s2k_fo)와 게이트 통과 여부를 확인하려는 것. 로그인 부작용 없음.
+    pub async fn probe_init(&mut self, username: &str) -> Result<String, Error> {
+        let srp_client = SrpClient::<Sha256>::new(&G_2048);
+        let a: Vec<u8> = (0..32).map(|_| rand::random::<u8>()).collect();
+        let a_pub = srp_client.compute_public_ephemeral(&a);
+        let valid_anisette = self.get_anisette().await;
+
+        // 진단 스윕용 env 토글 — 어느 요소가 -20970을 유발/해소하는지 PC에서 초 단위로 가린다.
+        let want_xcode = std::env::var("PROBE_XCODE").map(|v| v == "1").unwrap_or(false);
+        let want_capp = std::env::var("PROBE_CAPP").map(|v| v == "1").unwrap_or(want_xcode);
+        let ci = std::env::var("PROBE_CI").unwrap_or_else(|_|
+            "<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>".to_string());
+        let ua = std::env::var("PROBE_UA").unwrap_or_else(|_| "akd/1.0 CFNetwork/808.1.4".to_string());
+
+        // cpd = anisette base_headers(MD/MD-M/RINFO/Device-Id/Client-Time/TZ/Locale/SRL-NO …) + 고정 플래그.
+        // client-info·비표준 UA 키는 cpd에서 제외(HTTP 헤더로만 간다).
+        let mut cpd = plist::Dictionary::new();
+        for (k, v) in valid_anisette.base_headers.iter() {
+            if k == "X-Shard-User-Agent" || k == "X-Mme-Client-Info" { continue; }
+            cpd.insert(k.clone(), plist::Value::String(v.clone()));
+        }
+        for (k, v) in [("bootstrap","true"),("icscrec","true"),("loc","en_US"),
+                       ("pbe","false"),("prkgen","true"),("svct","iCloud")] {
+            cpd.insert(k.to_string(), plist::Value::String(v.to_string()));
+        }
+        if want_capp { cpd.insert("capp".to_string(), plist::Value::String("Xcode".to_string())); }
+
+        let mut gsa_headers = HeaderMap::new();
+        gsa_headers.insert("Content-Type", HeaderValue::from_str("text/x-xml-plist").unwrap());
+        gsa_headers.insert("Accept", HeaderValue::from_str("*/*").unwrap());
+        gsa_headers.insert("User-Agent", HeaderValue::from_str(&ua).unwrap());
+        gsa_headers.insert("X-MMe-Client-Info", HeaderValue::from_str(&ci).unwrap());
+        if want_xcode {
+            for (k, v) in [
+                ("X-Apple-Client-App-Name", "Xcode"),
+                ("X-Apple-I-Client-Bundle-Id", "com.apple.dt.Xcode"),
+                ("X-Apple-App-Info", "com.apple.gs.xcode.auth"),
+                ("X-Xcode-Version", "27.0 (27A5218g)"),
+            ] {
+                gsa_headers.insert(HeaderName::from_str(k).unwrap(), HeaderValue::from_str(v).unwrap());
+            }
+        }
+
+        let packet = InitRequest {
+            header: RequestHeader { version: "1.0.1".to_string() },
+            request: InitRequestBody {
+                a_pub: plist::Value::Data(a_pub),
+                cpd,
+                operation: "init".to_string(),
+                ps: vec!["s2k".to_string(), "s2k_fo".to_string()],
+                username: username.to_string(),
+            },
+        };
+        eprintln!("[probe] xcode={want_xcode} capp={want_capp} ci={ci:?} ua={ua:?}");
+        {
+            // anisette 서버가 준 base_headers 점검: 어떤 키가 있고 어떤 게 비었는지(값 길이만, 비밀값 비노출).
+            let mut ks: Vec<String> = valid_anisette.base_headers.iter()
+                .map(|(k, v)| format!("{k}({}B)", v.len())).collect();
+            ks.sort();
+            eprintln!("[probe] base_headers: {}", ks.join(" "));
+            for k in ["X-Apple-I-Client-Time","X-Apple-I-TimeZone","X-Apple-Locale",
+                      "X-Apple-I-MD-RINFO","X-Apple-I-SRL-NO","X-Mme-Device-Id"] {
+                if let Some(v) = valid_anisette.base_headers.get(k) {
+                    eprintln!("[probe]   {k} = {v:?}");
+                } else {
+                    eprintln!("[probe]   {k} = <MISSING>");
+                }
+            }
+        }
+        let mut buffer = Vec::new();
+        plist::to_writer_xml(&mut buffer, &packet)?;
+        let res = self.client.post(GSA_ENDPOINT).headers(gsa_headers)
+            .body(String::from_utf8(buffer).unwrap()).send().await;
+        let res = parse_response(res).await?;
+        let status = match res.get("Status") {
+            Some(plist::Value::Dictionary(d)) => d.clone(),
+            _ => res.clone(),
+        };
+        let sp = res.get("sp").and_then(|v| v.as_string()).unwrap_or("(none)");
+        let have_salt = res.get("s").is_some();
+        let have_b = res.get("B").is_some();
+        let top_keys: Vec<&str> = res.keys().map(|k| k.as_str()).collect();
+        // Status 하위의 진단 필드를 전부 요약한다(정수·짧은 문자열만; salt/B/데이터 블롭과 이메일은 제외).
+        let mut status_dump = Vec::new();
+        for (k, v) in status.iter() {
+            match v {
+                plist::Value::Integer(i) => status_dump.push(format!("{k}={i}")),
+                plist::Value::String(s) if s.len() <= 80 => status_dump.push(format!("{k}={s:?}")),
+                plist::Value::Boolean(b) => status_dump.push(format!("{k}={b}")),
+                plist::Value::Data(d) => status_dump.push(format!("{k}=<{}B>", d.len())),
+                _ => status_dump.push(format!("{k}=<..>")),
+            }
+        }
+        Ok(format!("sp={sp} gate_passed={} top_keys=[{}] Status{{{}}}",
+            have_salt && have_b, top_keys.join(","), status_dump.join(" ")))
+    }
+
     pub async fn login_email_pass(
         &mut self,
         username: &str,
@@ -508,14 +606,32 @@ impl AppleAccount {
         let b_pub = res.get("B").unwrap().as_data().unwrap();
         let iters = res.get("i").unwrap().as_signed_integer().unwrap();
         let c = res.get("c").unwrap().as_string().unwrap();
+        // [Shard 2027-01-02] 애플 GSA SRP는 init에서 우리가 제안한 ps(s2k, s2k_fo) 중 하나를 골라
+        // 응답 'sp'로 알려준다. 클라이언트는 반드시 그 선택대로 비번을 유도해야 한다(ref: pypush/rclone/
+        // ipsw/ipadecrypt/imsg 전부 동일). 예전엔 sp를 무시하고 항상 s2k(raw SHA256 32바이트)로만
+        // 유도했는데, 계정이 s2k_fo면 PBKDF2 입력이 '소문자 hex 64바이트'여야 하므로 달라져 M1 증명이
+        // 틀리고 애플이 -20970("account info incorrectly")으로 거부한다 — 환경 게이트는 통과한 뒤의 벽.
+        let sp = res.get("sp").and_then(|v| v.as_string()).unwrap_or("s2k");
 
         let mut password_hasher = sha2::Sha256::new();
         password_hasher.update(&password.as_bytes());
         let hashed_password = password_hasher.finalize();
 
+        // s2k_fo면 SHA256 다이제스트를 소문자 hex 문자열(64바이트 ASCII)로 바꿔 PBKDF2에 넣는다.
+        // hex 크레이트를 새로 넣지 않으려 수동 인코딩한다(의존성 증가 금지 규칙).
+        let pbkdf2_input: Vec<u8> = if sp == "s2k_fo" {
+            let mut s = String::with_capacity(hashed_password.len() * 2);
+            for b in hashed_password.iter() {
+                s.push_str(&format!("{:02x}", b));
+            }
+            s.into_bytes()
+        } else {
+            hashed_password.to_vec()
+        };
+
         let mut password_buf = [0u8; 32];
         pbkdf2::pbkdf2::<hmac::Hmac<Sha256>>(
-            &hashed_password,
+            &pbkdf2_input,
             salt,
             iters as u32,
             &mut password_buf,
